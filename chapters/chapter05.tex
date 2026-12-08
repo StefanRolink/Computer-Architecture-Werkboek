@@ -1,7 +1,7 @@
-\chapter{Architecturen en geheugen}
-\label{chap:architecturen}
+%\chapter{Architecturen en geheugen}
+%\label{chap:architecturen}
 
-Volgt later..
+%Volgt later..
 
 % In de voorgaande hoofdstukken is kort al gesproken over een bekende computerarchitectuur, namelijk de Von Neumann-architectuur. Er zijn nog een tweetal andere architecturen die we in dit hoofdstuk gaan behandelen, die te maken hebben met de wijze waarop geheugen wordt behandeld. Wanneer we ons op het gebied van geheugen begeven, halen we ook het concept van virtueel geheugen aan en behandelen we de wijze waarop dit geïmplementeerd wordt.
 
@@ -45,3 +45,437 @@ Volgt later..
 % \begin{opdracht}
 % Maak opdracht 2 van hoofdstuk 7 van \textbf{Ledin} (\href{https://learning.oreilly.com/library/view/modern-computer-architecture/9781803234519/Text/Chapter\_7.xhtml\#:-:text=Exercises}{link}).
 % \end{opdracht}
+
+\chapter{Geheugen en caching}
+\label{chap:geheugen}
+
+Een processor kan snel rekenen, maar heeft daarvoor instructies en data
+nodig. Het ophalen van deze gegevens kost tijd. De snelheid van een
+programma wordt daarom niet alleen bepaald door de berekeningen, maar
+ook door de manier waarop het programma geheugen gebruikt.
+
+In dit hoofdstuk bekijken we de verschillende soorten geheugen, het
+verschil tussen stack en heap en de werking van caches. Met twee
+voorbeelden onderzoeken we hoe de volgorde van geheugentoegang en de
+indeling van gegevens de uitvoeringstijd kunnen beinvloeden.
+
+\subsection*{Leerdoelen}
+Na het bestuderen van dit hoofdstuk wordt verwacht dat je:
+\begin{itemize}
+    \item[--] de rollen van registers, cache, RAM en harde schijf opslag
+    kunt beschrijven
+    \item[--] de verschillen tussen L1-, L2- en L3-cache kunt uitleggen
+    \item[--] het verschil tussen stack en heap kunt uitleggen
+    \item[--] kunt beschrijven wat een stack frame en een stack overflow zijn
+    \item[--] kunt uitleggen wat cache lines, cache hits en cache misses zijn
+    \item[--] ruimtelijke en temporele lokaliteit kunt herkennen
+    \item[--] kunt verklaren waarom de toegangsvolgorde bij een array
+    invloed heeft op de uitvoeringstijd
+    \item[--] kunt verklaren waarom het doorlopen van een linked list
+    trager kan zijn dan het doorlopen van een array
+    \item[--] met een eenvoudige meting het effect van een ander
+    toegangspatroon kunt onderzoeken
+\end{itemize}
+
+\subsection*{Relevant materiaal}
+Bij dit hoofdstuk gebruiken we het whitepaper
+\textit{What Every Programmer Should Know About Memory} van
+\textbf{Ulrich Drepper}(zie ook \cite{Drepper2007}), beschikbaar bij het lesmateriaal.
+We gebruiken vooral onderdelen uit hoofdstuk 3 over CPU-caches en
+hoofdstuk 6 over het verbeteren van geheugengebruik.
+
+Het whitepaper bevat ook technische details die buiten deze les vallen.
+De studeeraanwijzingen geven aan op welke onderwerpen je moet letten.
+De gemeten snelheden in het document horen bij de toenmalige hardware;
+de experimenten tijdens de les laten het gedrag op onze eigen
+computers zien.
+
+\section{Typen geheugen}
+
+Een computer gebruikt verschillende soorten geheugen. Deze verschillen
+onder andere in capaciteit, toegangstijd en het bewaren van gegevens
+wanneer de stroom wordt uitgeschakeld.
+
+\begin{itemize}
+    \item \textbf{Registers} vormen de directe werkruimte van de CPU.
+    Ze bevatten bijvoorbeeld waarden voor berekeningen, geheugenadressen
+    en informatie over de uitvoering van het programma.
+    \item \textbf{Caches} bewaren dicht bij de CPU kopieen van instructies
+    en data. Hierdoor hoeft de processor deze niet steeds uit het
+    werkgeheugen op te halen.
+    \item \textbf{RAM} is het werkgeheugen waarin instructies en data
+    van actieve programma's beschikbaar worden gehouden.
+    \item \textbf{SSD en HDD} bieden permanente opslag. Gegevens blijven
+    hier bewaard wanneer de computer wordt uitgeschakeld.
+\end{itemize}
+
+Registers en caches zijn klein en snel. RAM biedt veel meer ruimte,
+maar heeft een hogere toegangstijd. Een SSD of harde schijf biedt
+doorgaans nog meer ruimte, maar toegang tot deze opslag is veel
+langzamer dan toegang tot RAM.
+
+\subsection{Registers}
+
+Registers bevinden zich in de processor. Algemene registers kunnen
+waarden, tussenresultaten en geheugenadressen bevatten. Daarnaast
+zijn er registers met een specifieke rol, zoals de
+\textit{instruction pointer}, die de positie in de instructiestroom
+bijhoudt, en de \textit{stack pointer}, die de huidige top van de
+stack aangeeft.
+
+De beschikbare registers verschillen per processorarchitectuur.
+De compiler bepaalt hoe de registers voor een programma worden gebruikt.
+
+\subsection{Cachegeheugen}
+
+Veel processors hebben drie cacheniveaus:
+\begin{itemize}
+    \item \textbf{L1-cache}: het kleinste en snelste niveau, meestal
+    per core.
+    \item \textbf{L2-cache}: groter dan L1, maar met een hogere
+    toegangstijd. Dit niveau is vaak per core beschikbaar.
+    \item \textbf{L3-cache}: groter en doorgaans trager dan L2.
+    Dit niveau wordt vaak door meerdere cores gedeeld.
+\end{itemize}
+
+De precieze grootte en verdeling verschillen per processor.
+De niveaus vormen samen met RAM een geheugenhierarchie:
+kleine, snelle geheugens helpen om toegang tot grotere, tragere
+geheugens te beperken.
+
+\studeeraanwijzing{Bestudeer paragraaf 3.1 van \textbf{Drepper}.
+Richt je op de plaats en functie van caches tussen de CPU en het
+werkgeheugen. Details over de hardwareverbindingen hoef je voor
+deze les niet te kennen.}
+
+\begin{opdracht}
+    \begin{minipage}[t]{0.9\linewidth}
+        \begin{enumerate}
+            \item[A] Waarom gebruikt een computer zowel cache als RAM?
+            \item[B] Zoek op hoeveel RAM en L1-, L2- en L3-cache
+            jouw computer heeft. Let erop of de cachegrootte per core
+            of voor de gehele processor wordt vermeld.
+            \item[C] Welke van de besproken geheugentypen bewaren
+            hun gegevens wanneer de stroom wordt uitgeschakeld?
+        \end{enumerate}
+    \end{minipage}
+\end{opdracht}
+
+\section{Stack en heap}
+
+Binnen een programma wordt geheugen op verschillende manieren beheerd.
+Twee belangrijke begrippen zijn de \textit{stack} en de \textit{heap}.
+
+Dit zijn geen extra hardwarelagen naast RAM en cache. Ze beschrijven
+de organisatie en het beheer van programmageheugen.
+Gegevens uit zowel de stack als de heap kunnen in de CPU-cache
+terechtkomen.
+
+\subsection{De stack}
+
+Bij een functieaanroep wordt doorgaans een \textit{stack frame}
+aangemaakt. Dit frame bevat bijvoorbeeld lokale variabelen, bewaarde
+registerwaarden en het adres (een locatie binnen het programma) waar de uitvoering na de functieaanroep
+moet doorgaan.
+
+De stack werkt volgens \textit{last-in, first-out} (LIFO).
+Wanneer functie A functie B aanroept, komt het frame van B boven op
+dat van A. Wanneer B terugkeert, wordt het frame van B weer
+vrijgegeven en kan A verdergaan.
+
+Dit is een vereenvoudigd model van de uitvoering. Een compiler kan
+bijvoorbeeld lokale variabelen in registers bewaren of een
+functieaanroep door optimalisatie laten verdwijnen.
+
+Voor veel functies kan de compiler vooraf bepalen hoeveel ruimte
+het stack frame nodig heeft. Het reserveren van deze ruimte kan
+dan gebeuren door de stack pointer te verplaatsen. Bij terugkeer
+wordt de vorige positie hersteld. Er hoeft geen passend vrij
+geheugenblok te worden gezocht.
+
+Stack frames hoeven niet allemaal even groot te zijn. De belangrijke eigenschap is dat
+het reserveren en vrijgeven de stapelvolgorde volgt.
+
+\subsection{Stack overflow}
+
+De stack van een thread heeft een ingestelde limiet.
+Hoe die limiet wordt bepaald, hangt af van het platform en de
+instellingen van het programma of de thread.
+
+Een \textit{stack overflow} ontstaat wanneer meer stackruimte nodig
+is dan beschikbaar. Dit kan bijvoorbeeld gebeuren door:
+\begin{itemize}
+    \item zeer diepe of onbegrensde recursie
+    \item grote lokale arrays
+\end{itemize}
+
+Een stack overflow leidt doorgaans tot een fout of het afbreken
+van het programma.
+
+\begin{opdracht}
+    \begin{minipage}[t]{0.9\linewidth}
+        \begin{enumerate}
+            \item[A] Bekijk het voorbeeld met \texttt{DrawSquare}
+            en \texttt{DrawLine} uit de les. Welke van deze functies
+            hebben een actief stack frame terwijl
+            \texttt{DrawLine} wordt uitgevoerd?
+            \item[B] \texttt{DrawSquare} roept vier keer achter elkaar
+            \texttt{DrawLine} aan. Staan de vier frames van
+            \texttt{DrawLine} tegelijk op de stack? Leg uit.
+            \item[C] Leg uit waarom een recursieve functie met weinig
+            lokale variabelen toch een stack overflow kan veroorzaken.
+        \end{enumerate}
+    \end{minipage}
+\end{opdracht}
+
+\subsection{De heap}
+
+De heap wordt gebruikt voor dynamisch toegewezen geheugen.
+Een programma kan tijdens uitvoering geheugen aanvragen en later
+weer vrijgeven. De levensduur van dit geheugen hoeft niet samen
+te vallen met een functieaanroep en het vrijgeven hoeft niet in
+LIFO-volgorde te gebeuren.
+
+Hoe het opruimen wordt geregeld, verschilt per programmeertaal.
+In Java en C\# wordt hiervoor een garbage collector gebruikt.
+In modern C++ kunnen bijvoorbeeld containers en smart pointers
+de toegewezen opslag automatisch vrijgeven wanneer hun eigenaar
+wordt vernietigd.
+
+Ook de heap is begrensd. Of een aanvraag lukt, hangt onder andere
+af van de beschikbare adresruimte, het beschikbare geheugen en
+systeemlimieten.
+
+\subsection{Een lijst op de stack en op de heap}
+
+Bij een lokale lijst in C\# staat het lijstobject doorgaans op de stack. 
+De data binnen dit object houdt onder andere bij waar de
+elementen staan, hoeveel elementen er zijn en hoeveel ruimte
+beschikbaar is. De array zelf staat in een
+apart blok op de heap.
+
+De grootte van het lijstobject zelf verandert niet wanneer er
+elementen worden toegevoegd. Als het blok voor de elementen
+te klein wordt, kan de lijst een groter blok aanvragen,
+de elementen verplaatsen en het oude blok vrijgeven.
+
+Waarom kan deze opslag niet eenvoudig meegroeien binnen het
+stack frame? Stel dat functie A een lijst maakt en functie B
+aanroept. Als B elementen toevoegt, ligt het frame van B boven
+dat van A. De opslag in het frame van A kan dan niet zomaar
+worden uitgebreid. Bovendien moeten de toegevoegde elementen
+beschikbaar blijven nadat B terugkeert.
+
+De heap maakt zulke groei mogelijk zonder afhankelijk te zijn
+van de volgorde van functieaanroepen.
+
+\begin{opdracht}
+    \begin{minipage}[t]{0.9\linewidth}
+        \begin{enumerate}
+            \item[A] Een lokale lijst bevat een miljoen getallen.
+            Moeten al deze getallen in het stack frame passen?
+            Leg uit.
+            \item[B] Kan data op de heap in de L1-cache staan?
+            \item[C] Waarom is de heap geschikt voor gegevens
+            die na een functieaanroep beschikbaar moeten blijven?
+        \end{enumerate}
+    \end{minipage}
+\end{opdracht}
+
+\section{Geheugentoegang als bottleneck}
+
+Een processor kan alleen verder met een berekening wanneer de
+benodigde gegevens beschikbaar zijn. Als het ophalen van die
+gegevens veel tijd kost, kan geheugentoegang de snelheid van
+het programma beperken.
+
+Caches verkleinen dit probleem. Wanneer de benodigde data in
+een cache aanwezig is, spreken we van een \textit{cache hit}.
+Wanneer de data daar ontbreekt, spreken we van een
+\textit{cache miss}.
+
+In een eenvoudig model zoekt de processor eerst in L1,
+vervolgens in L2 en daarna in L3. Als de data ook daar ontbreekt,
+moet deze uit RAM worden gehaald. Een miss in L1 betekent dus
+niet automatisch dat toegang tot RAM nodig is.
+
+\subsection{Cache lines}
+
+Data wordt doorgaans in blokken tussen RAM en de caches verplaatst.
+Zo'n blok heet een \textit{cache line}. Een gebruikelijke grootte
+is 64 bytes.
+
+Bij elementen van 4 bytes passen er 16 elementen in een cache line.
+Wanneer het programma een element nodig heeft, kunnen dus ook
+naburige elementen worden opgehaald. Als het programma die buren
+kort daarna gebruikt, is de benodigde data mogelijk al in de cache.
+
+Dit betekent niet dat iedere leesinstructie 64 bytes aan het
+programma teruggeeft. Het programma kan een enkel element lezen;
+de cache beheert de gegevens in grotere blokken.
+
+\subsection{Lokaliteit en cachecapaciteit}
+
+Goed cachegebruik hangt samen met \textit{lokaliteit}:
+\begin{itemize}
+    \item \textbf{Ruimtelijke lokaliteit}: kort na elkaar gegevens
+    gebruiken die dicht bij elkaar in het geheugen staan.
+    \item \textbf{Temporele lokaliteit}: dezelfde gegevens binnen
+    korte tijd opnieuw gebruiken.
+\end{itemize}
+
+De cache heeft een beperkte capaciteit. Als nieuwe cache lines
+worden geladen, moeten andere plaatsmaken. Gegevens die eerder
+zijn opgehaald, zijn daardoor niet noodzakelijk nog aanwezig
+wanneer het programma ze opnieuw nodig heeft.
+
+De gegevens waarmee een programma tijdens een bepaalde fase
+actief werkt, noemen we de \textit{working set}. De grootte
+hiervan en het toegangspatroon bepalen samen hoe goed de cache
+kan worden benut.
+
+\studeeraanwijzing{Bekijk de experimenten in paragraaf 3.3 van
+\textbf{Drepper}. Let op de verschillen tussen sequentiele en
+willekeurige toegang en op het effect van de grootte van de
+working set. Je hoeft de exacte meetwaarden niet te onthouden.}
+
+\begin{opdracht}
+    \begin{minipage}[t]{0.9\linewidth}
+        \begin{enumerate}
+            \item[A] Hoeveel elementen van 8 bytes passen in
+            een cache line van 64 bytes?
+            \item[B] Welk type lokaliteit benut je wanneer je
+            een array achtereenvolgens doorloopt?
+            \item[C] Welk type lokaliteit benut je wanneer je
+            dezelfde kleine verzameling gegevens herhaaldelijk gebruikt?
+            \item[D] Waarom betekent een eerdere cache hit niet
+            dat een volgende toegang tot dezelfde data ook een hit is?
+        \end{enumerate}
+    \end{minipage}
+\end{opdracht}
+
+\section{Voorbeeld: een tweedimensionale array}
+
+Een tweedimensionale array wordt uiteindelijk opgeslagen in
+eendimensionaal geheugen. In het voorbeeld gebruiken we een
+aaneengesloten blok waarin de rijen achter elkaar staan.
+Deze opslagindeling heet \textit{row-major}.
+
+We kunnen dezelfde array op twee manieren doorlopen:
+\begin{itemize}
+    \item \textbf{Rijgewijs}: eerst alle elementen van een rij,
+    daarna de volgende rij.
+    \item \textbf{Kolomsgewijs}: eerst alle elementen van een kolom,
+    daarna de volgende kolom.
+\end{itemize}
+
+Bij rijgewijze toegang worden naburige elementen direct na elkaar
+gebruikt. Daarmee benut het programma de gegevens uit een cache line.
+Bij kolomsgewijze toegang springt het programma steeds naar een
+andere rij. Wanneer het later bij een naastgelegen element
+terugkomt, kan de eerder opgehaalde cache line alweer verdrongen zijn.
+
+De opslagindeling verandert in dit experiment niet:
+we wisselen alleen de volgorde van de twee lussen om.
+Beide varianten verwerken evenveel elementen.
+
+De array in het voorbeeld wordt op de heap geplaatst en gebruikt
+een aaneengesloten blok. Heapgeheugen is dus niet noodzakelijk
+verspreid in het geheugen.
+
+\studeeraanwijzing{Bestudeer het begin van paragraaf 6.2.1 van
+\textbf{Drepper}, tot en met het voorbeeld met de getransponeerde
+matrix. Let op de relatie tussen opslagindeling en
+toegangsvolgorde. De verdere optimalisaties zijn verdieping.}
+
+\begin{opdracht}
+    \begin{minipage}[t]{0.9\linewidth}
+        \begin{enumerate}
+            \item[A] Bekijk het bijbehorende 2D-arrayvoorbeeld.
+            Voorspel welke lusvolgorde sneller is en leg uit waarom.
+            \item[B] Voer beide varianten uit. Controleer of ze
+            hetzelfde resultaat opleveren en vergelijk de tijden.
+            \item[C] Herhaal het experiment met een kleinere en
+            een grotere array. Wat verandert er aan het tijdsverschil?
+            \item[D] Verklaar je waarnemingen met behulp van
+            cache lines, lokaliteit en cachecapaciteit.
+        \end{enumerate}
+    \end{minipage}
+\end{opdracht}
+
+\section{Voorbeeld: een linked list}
+
+Een \textit{linked list} bestaat uit nodes. Iedere node bevat
+gegevens en een verwijzing naar de volgende node.
+De nodes hoeven niet naast elkaar in het geheugen te staan.
+
+Dit verschilt van een aaneengesloten array. Bij een array kan
+het adres van het volgende element direct worden berekend.
+Bij een linked list wordt het adres van de volgende node uit
+de huidige node gelezen.
+
+\subsection{Verspreide toegang}
+
+Als opeenvolgende nodes ver uit elkaar liggen, benut een
+wandeling door de lijst mogelijk maar een klein deel van iedere
+opgehaalde cache line. Daarnaast nemen de pointers zelf ruimte in.
+
+Een linked list ligt niet noodzakelijk verspreid.
+Wanneer de nodes dicht bij elkaar staan en in geheugenvolgorde
+worden bezocht, kan de lokaliteit beter zijn.
+
+In het voorbeeld vergelijken we daarom:
+\begin{itemize}
+    \item een aaneengesloten array
+    \item een linked list die de nodes in geheugenvolgorde bezoekt
+    \item een linked list die de nodes in willekeurige volgorde bezoekt
+\end{itemize}
+
+\subsection{Vooruit ophalen}
+
+Processors kunnen bepaalde toegangspatronen herkennen en gegevens
+alvast ophalen. Dit heet \textit{hardware-prefetching}.
+Voorspelbare toegang, zoals het achtereenvolgens lezen van
+array-elementen, kan hiervan profiteren.
+
+Bij een willekeurig verbonden linked list is dit moeilijker.
+Het volgende adres wordt pas bekend nadat de pointer in de
+huidige node is gelezen. Daardoor kan een reeks afhankelijke
+geheugentoegangen ontstaan.
+
+\studeeraanwijzing{Lees paragraaf 6.3.1 van \textbf{Drepper}
+op hoofdlijnen. Richt je op de rol van voorspelbare toegang
+bij hardware-prefetching. De specifieke hardwarebeperkingen
+hoef je niet te onthouden.}
+
+\begin{opdracht}
+    \begin{minipage}[t]{0.9\linewidth}
+        \begin{enumerate}
+            \item[A] Voorspel de volgorde van snel naar langzaam
+            voor de drie varianten uit het linked-listvoorbeeld.
+            \item[B] Voer het voorbeeld uit en vergelijk de tijden.
+            Controleer ook de berekende resultaten.
+            \item[C] Waarom helpt de vergelijking tussen de geordende
+            en de willekeurig verbonden lijst om het effect van
+            het toegangspatroon te onderzoeken?
+            \item[D] Leg uit waarom de conclusie
+            ``heapgeheugen is langzaam'' niet uit dit experiment volgt.
+        \end{enumerate}
+    \end{minipage}
+\end{opdracht}
+
+\section{Geheugenbewust programmeren}
+
+Een software engineer kan het geheugengebruik beinvloeden door
+de keuze van datastructuren, de indeling van gegevens en de
+volgorde van bewerkingen.
+
+Veelgebruikte gegevens dicht bij elkaar bewaren kan de
+lokaliteit verbeteren. Ook kan het helpen om gegevens die
+vaak samen worden verwerkt te scheiden van gegevens die
+zelden nodig zijn. Zo wordt minder cacheruimte besteed aan
+informatie die de berekening niet gebruikt.
+
+Deze aanpassingen zijn niet altijd de moeite waard.
+Een andere indeling kan bijvoorbeeld extra code of kopieerwerk
+vereisen. \textit{Meet daarom of een verandering daadwerkelijk helpt.}
